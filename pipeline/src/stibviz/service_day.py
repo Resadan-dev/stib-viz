@@ -4,7 +4,11 @@ A service day runs from 04:00 to 04:00 the next morning. In GTFS seconds that is
 ``[SERVICE_DAY_START_S, SPAN_END_S)``, i.e. ``[14400, 100800)``. A trip belongs to the day when
 its first departure falls inside the span (ARCHITECTURE.md, step 3): a 25:10 departure is part
 of the day, a 03:30 departure is not. Trips that start inside the span but arrive after 28:00 are
-kept whole here and truncated later by the trajectory step, which reports them as anomalies.
+kept whole here and truncated later by the trajectory step, which reports them.
+
+A few nights a year the Noctis lines run until morning, past the end of the span: that is a real
+service, which the day shows up to 28:00. No service runs past ``NIGHT_SERVICE_END_S``, so a trip
+that does has wrong times; ``ends_after_night`` counts those, kept or not.
 
 Every time this module returns is expressed both in GTFS seconds (``*_s`` columns) and in
 seconds since 04:00 of the service day (``start``, ``end``, ``arr``, ``dep``), the unit every
@@ -23,6 +27,8 @@ from stibviz.gtfs import Feed
 SERVICE_DAY_START_S = 4 * 3600
 SERVICE_DAY_LENGTH_S = 24 * 3600
 SPAN_END_S = SERVICE_DAY_START_S + SERVICE_DAY_LENGTH_S
+# 06:00 the next morning. On New Year's Eve 2026 the last Noctis arrives at 29:56.
+NIGHT_SERVICE_END_S = 30 * 3600
 
 _WEEKDAY_COLUMNS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
@@ -60,6 +66,7 @@ class DayTrips:
     dropped_before_start: int
     dropped_after_span: int
     ends_after_span: int
+    ends_after_night: int
     without_stop_times: int
 
 
@@ -106,6 +113,7 @@ def select_day(feed: Feed, date: dt.date) -> DayTrips:
 
     before = trips.start_s < SERVICE_DAY_START_S
     after = trips.start_s >= SPAN_END_S
+    ends_after_night = int((trips.end_s > NIGHT_SERVICE_END_S).sum())
     trips = trips[~before & ~after].copy()
     trips["start"] = trips.start_s - SERVICE_DAY_START_S
     trips["end"] = trips.end_s - SERVICE_DAY_START_S
@@ -124,5 +132,6 @@ def select_day(feed: Feed, date: dt.date) -> DayTrips:
         dropped_before_start=int(before.sum()),
         dropped_after_span=int(after.sum()),
         ends_after_span=int((trips.end_s > SPAN_END_S).sum()),
+        ends_after_night=ends_after_night,
         without_stop_times=without_stop_times,
     )

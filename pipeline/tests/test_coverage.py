@@ -6,6 +6,8 @@ Parc, S4 Nord, and one bus B95 after midnight from S1; its stops all have differ
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -220,3 +222,12 @@ def test_cells_with_too_few_residents_are_not_drawn() -> None:
     _, drawn = coverage_rasters(reference)
     per_cell = reference.cell_residents()
     assert int(drawn.sum()) == int((per_cell >= DRAWN_MIN_RESIDENTS).sum())
+
+
+def test_departures_after_the_end_of_the_day_are_in_no_hour(friday_state: PipelineState) -> None:
+    # T7 leaves S1 at 27:58, then S2 at 28:00 and S3 at 28:02, past the end of the span.
+    stop_times = friday_state.day.stop_times
+    day = replace(friday_state.day, stop_times=stop_times[stop_times.trip_id == "T7"])
+    departures = quay_departures(day, {"M1": "metro", "B95": "bus", "N06": "noctis"})
+    assert list(departures.stop_id) == ["S1"]
+    assert list(departures.hour) == [23]

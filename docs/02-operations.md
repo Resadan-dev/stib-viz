@@ -71,8 +71,8 @@ the reason. A day fails in one of three ways, and the message says which:
 - `blocked:` followed by the checks of `pipeline/src/stibviz/checks.py` that failed: trip,
   vehicle or peak counts that disagree with the manifest, a slice or a day above its byte budget,
   a route without name or colour, a median stop offset above the threshold, or a per-object
-  anomaly counter above 0.1% of the trips (stop offset, stop order, shape length, truncation
-  after 28:00, trips dropped before or after the span, trips without stop times, overlapping
+  anomaly counter above 0.1% of the trips (stop offset, stop order, shape length, trips dropped
+  before the span, trips still running after 30:00, trips without stop times, overlapping
   blocks);
 - `written files failed their checks:` the files on disk do not match their manifest; the day
   directory is removed. This one points at a bug in `encode.py`, not at the feed.
@@ -106,6 +106,17 @@ counted shapes and blocked on the first; it now counts trips and tolerates them 
 the other per-object anomalies, and names the shapes in the report (`info shape_length_shapes`).
 Both days then build, each with `shape_length: 1`. A pure feed defect of this kind needs no
 action on the site; if the same shape ever exceeds 0.1% of a day, the line is in the report.
+
+**Worked example, 2026-12-28.** 31 December entered the window on the 26th and was refused twice a
+day from then on: `truncated_after_28h: 58 anomalies exceed 0.1% of 15785 trips;
+dropped_after_span: 95 anomalies exceed 0.1% of 15785 trips`. The other six days were published.
+The feed was right: on New Year's Eve eleven Noctis lines and tram 81 run until morning, the last
+departure at 29:45 and the last arrival at 29:56, where every other day of the feed ends before
+28:00. The two counters took a real service for wrong times. They are now reported without
+blocking, and `running_after_30h` took their place among the tolerated anomalies: no service
+reaches 30:00, so a feed whose times are off is still refused. 31 December then builds with 15,785
+trips. The day still ends at 28:00, so the 95 departures between 04:00 and 05:45 on 1 January are
+on neither day of the site; the count is in the manifest and in the report.
 
 **Every day failed.** Nothing was written and whatever is already published stays as it is; the
 report says why. Almost always a change in the feed that the readers do not expect (a new column,

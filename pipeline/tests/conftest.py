@@ -193,6 +193,24 @@ SAMPLE_TABLES: dict[str, str] = {
 }
 
 
+def night_service_tables(starts: list[str]) -> dict[str, str]:
+    """The synthetic feed with one more trip of the night service per ``HH:MM`` start.
+
+    Each runs S1 to S4 in seven minutes, in a block of its own. Fridays and Saturdays only.
+    """
+    trips = [f"N06,NIGHT,X{i},NORD,0,VX{i},shpA" for i in range(len(starts))]
+    stop_times = [
+        row
+        for i, start in enumerate(starts)
+        for row in _st(f"X{i}", _run(start, OUT, [0, 2, 4, 7]))
+    ]
+    return {
+        **SAMPLE_TABLES,
+        "trips.txt": TRIPS_CSV + "".join(f"{row}\n" for row in trips),
+        "stop_times.txt": STOP_TIMES_CSV + "".join(f"{row}\n" for row in stop_times),
+    }
+
+
 def write_gtfs_zip(path: Path, tables: Mapping[str, str]) -> Path:
     """Write the given tables as a GTFS zip and return its path."""
     with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as zf:

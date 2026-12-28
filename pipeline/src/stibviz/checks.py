@@ -43,15 +43,18 @@ MAX_MEDIAN_OFFSET_M = 15.0
 MAX_STOP_OFFSET_M = 80.0
 MAX_SHAPE_LENGTH_ERROR = 0.01
 
-# Anomaly counters subject to the tolerance. Time repair is reported but never blocks: a
-# timetable given to the minute repairs equal times on a large share of ordinary trips.
+# Anomaly counters subject to the tolerance. Three more are reported but never block:
+# - time_repaired: a timetable given to the minute repairs equal times on a large share of
+#   ordinary trips;
+# - truncated_after_28h and dropped_after_span: on New Year's Eve the Noctis lines run until
+#   morning, so many trips pass the end of the span with right times. Wrong times are caught by
+#   running_after_30h, an hour no service reaches.
 TOLERATED_ANOMALIES = (
     "stop_offset",
     "stop_order",
     "shape_length",
-    "truncated_after_28h",
+    "running_after_30h",
     "dropped_before_start",
-    "dropped_after_span",
     "without_stop_times",
     "block_overlap",
 )
@@ -196,6 +199,7 @@ def check_build(
         "truncated_after_28h": sum(int(t.truncated) for t in trajectories),
         "dropped_before_start": int(day.dropped_before_start),
         "dropped_after_span": int(day.dropped_after_span),
+        "running_after_30h": int(day.ends_after_night),
         "without_stop_times": int(day.without_stop_times),
         "block_overlap": int(bundle.assembly.overlapping_blocks),
     }

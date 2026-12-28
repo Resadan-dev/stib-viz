@@ -154,6 +154,7 @@ Checks:
 - It is counted in the hour of its departure time since 04:00. Hour 0 is 04:00–05:00 and hour 23
   is 03:00–04:00.
 - The service day is the pipeline's: trips whose first departure falls in [04:00, 28:00).
+  Their departures after 28:00 count in no hour (D42).
 - A quay with no departure on the day is not a stop that day.
 
 ### D11. Two groups of modes (11 September, Claude)
@@ -1108,6 +1109,12 @@ traductions."
   - The keydown reaches the page, and nothing prevents it.
   - The updated `interface` spec presses a real Escape. It has not been run: Playwright overheats
     the user's machine.
+
+**D42. Departures after 28:00 count in no hour (28 December, Claude).** A trip that leaves before
+28:00 keeps its later stop times, and their hour used to be clipped to the last one. No ordinary
+night has any. On New Year's Eve 2026, 58 Noctis and tram trips cross 28:00: their 732 later
+departures would have joined the 3,346 of 03:00–04:00 and made that hour look 22 % busier. They are
+left out, like the trips that leave after 28:00.
 
 ## 11. Sources
 

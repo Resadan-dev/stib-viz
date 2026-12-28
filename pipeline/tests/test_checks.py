@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from tests.conftest import PipelineState
+from tests.conftest import (
+    PipelineState,
+    build_state,
+    night_service_tables,
+    write_gtfs_zip,
+)
 from tests.test_encode import _bundle, _bundle_with_coverage
 
 from stibviz.checks import (
@@ -58,6 +64,34 @@ def test_anomalies_above_tolerance_block_the_day(wednesday_state: PipelineState)
 def test_friday_counts_the_truncated_night_trip(friday_state: PipelineState) -> None:
     report = _build_report(friday_state, anomaly_tolerance=1.0)
     assert report.anomalies["truncated_after_28h"] == 1
+
+
+def _night_report(path: Path, starts: list[str]) -> CheckReport:
+    """The report on the sample Friday with one more night trip per start."""
+    zip_path = write_gtfs_zip(path, night_service_tables(starts))
+    return _build_report(build_state(zip_path, dt.date(2026, 9, 11)))
+
+
+def _names(report: CheckReport) -> set[str]:
+    return {message.split(":")[0] for message in report.blocking}
+
+
+def test_a_service_running_all_night_does_not_block_the_day(tmp_path: Path) -> None:
+    # The feed of 2026-12-21 runs the Noctis lines all night on New Year's Eve: 58 trips cut at
+    # 28:00 and 95 leaving later, out of 15,785, refused a day whose data were right.
+    report = _night_report(tmp_path / "gtfs.zip", ["27:56", "28:00", "28:30", "29:45"])
+    assert report.anomalies["truncated_after_28h"] == 2  # T7 and the 27:56
+    assert report.anomalies["dropped_after_span"] == 3
+    assert report.anomalies["running_after_30h"] == 0
+    # The two anomalies every weekday of the sample carries: T5, and T9 over T10.
+    assert _names(report) == {"dropped_before_start", "block_overlap"}
+
+
+def test_trips_running_after_30h_block_the_day(tmp_path: Path) -> None:
+    # No night service lasts that long: these times are wrong.
+    report = _night_report(tmp_path / "gtfs.zip", ["52:00"])
+    assert report.anomalies["running_after_30h"] == 1
+    assert "running_after_30h" in _names(report)
 
 
 def _report_with_wrong_lengths(
@@ -252,6 +286,6 @@ def test_report_renders_as_text(wednesday_state: PipelineState) -> None:
     assert "block_overlap" in text
 
 
-@pytest.mark.parametrize("key", ["stop_offset", "stop_order", "time_repaired"])
+@pytest.mark.parametrize("key", ["stop_offset", "stop_order", "time_repaired", "running_after_30h"])
 def test_every_anomaly_key_is_present(wednesday_state: PipelineState, key: str) -> None:
     assert key in _build_report(wednesday_state, anomaly_tolerance=1.0).anomalies

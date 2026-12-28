@@ -23,7 +23,7 @@ from numpy.typing import NDArray
 from stibviz.geometry import FloatArray, to_metres
 from stibviz.network import HOURS_PER_DAY, SECONDS_PER_HOUR
 from stibviz.residents import IntArray, Reference
-from stibviz.service_day import DayTrips
+from stibviz.service_day import SERVICE_DAY_LENGTH_S, DayTrips
 from stibviz.stats import RouteInfo
 
 HOURS = HOURS_PER_DAY
@@ -75,12 +75,16 @@ class DayCoverage:
 def quay_departures(day: DayTrips, mode_of_route: Mapping[str, str]) -> pd.DataFrame:
     """One row per departure: a trip calling at a quay other than its last stop (D10).
 
+    A trip that runs past the end of the day keeps its later stop times; those departures belong
+    to no hour of the day and are left out (D42).
+
     Columns: ``stop_id``, ``route_id``, ``direction_id`` (text, empty when the feed has none),
     ``hour`` of the service day counted from 04:00, and ``group``, surface or metro.
     """
     stop_times = day.stop_times[["trip_id", "seq", "stop_id", "dep"]]
     last = stop_times.groupby("trip_id").seq.transform("max")
-    rows = stop_times[stop_times.seq < last].merge(
+    within_day = stop_times.dep < SERVICE_DAY_LENGTH_S
+    rows = stop_times[(stop_times.seq < last) & within_day].merge(
         day.trips[["trip_id", "route_id", "direction_id"]], on="trip_id"
     )
     hour = (rows.dep.to_numpy(dtype=np.float64) // SECONDS_PER_HOUR).clip(0, HOURS - 1)

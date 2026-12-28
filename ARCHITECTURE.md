@@ -123,7 +123,7 @@ pipeline code.
 |---|---|---|---|
 | 1. Download | `fetch` | URL → `gtfs.zip`, ETag, SHA-256 | Conditional `If-None-Match` request; the archive is validated (size, expected entries, no path escaping the destination directory) |
 | 2. Read and validate | `gtfs` | archive → typed tables | Required files and columns, validity range covering the requested dates, `HH:MM:SS` times where `HH` may exceed 24 |
-| 3. Service day | `service_day` | date → service ids → trips | `calendar` plus `calendar_dates` exceptions. Rule: a trip belongs to the day when its first departure falls in `[04:00, 28:00)` in GTFS time of that date. Its trajectory is written through to arrival; any part beyond 28:00 is truncated by interpolation and counted as an anomaly. A trip departing before 04:00 is dropped and counted. The previous day is never loaded: by this rule, Friday's Noctis trips belong to Friday's span |
+| 3. Service day | `service_day` | date → service ids → trips | `calendar` plus `calendar_dates` exceptions. Rule: a trip belongs to the day when its first departure falls in `[04:00, 28:00)` in GTFS time of that date. Its trajectory is written through to arrival; any part beyond 28:00 is truncated by interpolation and counted. A trip departing at 28:00 or later is dropped and counted. A trip departing before 04:00 is dropped and counted. The previous day is never loaded: by this rule, Friday's Noctis trips belong to Friday's span |
 | 4. Shapes | `shapes` | `shapes.txt` → polylines in metres, cumulative distance | Local equirectangular projection in metres centred on the feed (`geometry`), exact to the centimetre at Brussels scale; no shapely or pyproj. Cumulative distance is computed on the original geometry and checked against `shape_dist_traveled` from `shapes.txt` |
 | 5. Stop projection | `shapes` | (original shape, stop sequence) → distance along the shape for each stop | The STIB feed has no `shape_dist_traveled` in `stop_times`. Projection onto the **original** shape, constrained to increase along it; stop-to-shape offset measured and checked |
 | 6. Simplification | `shapes` | original shape → subset of vertices | Douglas-Peucker keeps only original vertices, which retain their original distances. Between two kept vertices, position interpolates along the chord in proportion to the original distances. Kilometres and times are always computed from the original distances, never from chord lengths |
@@ -159,7 +159,7 @@ Blocking checks:
 
 Per-object anomalies:
 
-Eight counters are tolerated under the threshold and block the day above it:
+Seven counters are tolerated under the threshold and block the day above it:
 
 1. Stop-to-shape offset above 80 m, `stop_offset` (the global median must stay under 15 m).
 2. Stop distances not increasing along the shape, `stop_order`.
@@ -168,14 +168,18 @@ Eight counters are tolerated under the threshold and block the day above it:
    single shape with a gap in its geometry, followed by one trip, is one anomaly. The report
    names the shapes (`shape_length_shapes`). This was a global blocking check until 2026-10-10,
    when one metro trip a day refused two whole days (docs/02-operations.md, section 3).
-4. Trip departing before 04:00, `dropped_before_start`; trip arriving after 28:00, truncated by
-   interpolation, `truncated_after_28h`; trip whose whole span falls outside the day,
-   `dropped_after_span`.
+4. Trip departing before 04:00, `dropped_before_start`; trip still running after 30:00, whether
+   the day keeps it or not, `running_after_30h`: no service lasts that long, so its times are
+   wrong.
 5. Trip without usable stop times, `without_stop_times`.
 6. Time overlap inside a `block_id`, `block_overlap`.
 
-Two more are counted and reported but never block the day: `time_repaired`, times nudged apart
-along a trajectory so Float32 keeps them distinct, and the deadhead moves the pipeline cuts.
+Four more are counted and reported but never block the day: `time_repaired`, times nudged apart
+along a trajectory so Float32 keeps them distinct; the deadhead moves the pipeline cuts; and the
+trips that pass the end of the span, `truncated_after_28h` when they arrive after 28:00 and are cut
+there by interpolation, `dropped_after_span` when they leave after it. The last two blocked the
+day until 2026-12-28, when the all-night Noctis service of New Year's Eve refused 31 December
+(docs/02-operations.md, section 3).
 
 The values measured for Wednesday 9 September 2026 (18,784 trips, 1,299 vehicles, peak of 752
 vehicles at 17:03 counted at the top of the minute, see SCOPE.md section 3) are a **manual
@@ -299,7 +303,7 @@ Budget: 300 KB at most. It carries neither geometry nor stops.
   ],
   "stops_files": [ { "hour": 4, "path": "stops/04.json", "bytes": 210400 } ],
   "anomalies": { "stop_offset": 3, "stop_order": 0, "shape_length": 0, "truncated_after_28h": 0,
-                 "dropped_before_start": 0, "dropped_after_span": 0,
+                 "dropped_before_start": 0, "dropped_after_span": 0, "running_after_30h": 0,
                  "without_stop_times": 0, "block_overlap": 0, "time_repaired": 0 }
 }
 ```
